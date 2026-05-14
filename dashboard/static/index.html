@@ -27,7 +27,6 @@
 
   .section-title { font-size: 10px; letter-spacing: 2px; color: #6b7d99; padding: 14px 20px 8px; border-bottom: 1px solid #1f2940; text-transform: uppercase; }
 
-  /* Rocket gauges */
   #rocket-stage { font-size: 18px; color: #4fc3f7; letter-spacing: 2px; margin-bottom: 14px; text-transform: uppercase; }
   .gauges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
   .gauge { background: #131a2d; border: 1px solid #1f2940; border-radius: 4px; padding: 12px 14px; }
@@ -39,12 +38,10 @@
   .bar-fill.fuel { background: linear-gradient(90deg, #ffa726, #ff7043); }
   .bar-fill.warn { background: linear-gradient(90deg, #ef5350, #c62828); }
 
-  /* Map legend */
   .legend { position: absolute; bottom: 16px; left: 16px; background: rgba(13, 18, 32, 0.92); border: 1px solid #1f2940; border-radius: 4px; padding: 10px 14px; font-size: 11px; z-index: 1000; }
   .legend div { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: #d8e3f0; }
   .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
 
-  /* Drone status */
   #drone-status { padding: 12px 20px; max-height: 200px; overflow-y: auto; }
   .drone-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 6px 0; font-size: 12px; align-items: center; border-bottom: 1px solid #131a2d; }
   .drone-row .id { color: #4fc3f7; font-weight: 600; }
@@ -55,7 +52,6 @@
   .status.landed { background: #2a2a3a; color: #8a9bb4; }
   .status.mission_complete { background: #1b2c3a; color: #4fc3f7; }
 
-  /* Alert feed */
   #alert-feed { flex: 1; overflow-y: auto; padding: 4px 0; }
   .alert { padding: 10px 20px; border-bottom: 1px solid #131a2d; font-size: 12px; animation: slideIn 0.3s ease-out; }
   @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
@@ -67,17 +63,14 @@
   .alert.CRITICAL { border-left: 3px solid #ef5350; background: rgba(239, 83, 80, 0.08); animation: flash 1s ease-out, slideIn 0.3s ease-out; }
   @keyframes flash { 0% { background: rgba(239, 83, 80, 0.4); } 100% { background: rgba(239, 83, 80, 0.08); } }
 
-  /* Scrollbars */
   ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-track { background: #0a0e1a; }
   ::-webkit-scrollbar-thumb { background: #1f2940; border-radius: 4px; }
   ::-webkit-scrollbar-thumb:hover { background: #2a3656; }
 
-  /* Status banner when CRITICAL active */
   #crit-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: #ef5350; color: white; padding: 10px 24px; border-radius: 4px; font-weight: 600; letter-spacing: 2px; font-size: 12px; z-index: 2000; display: none; box-shadow: 0 4px 20px rgba(239, 83, 80, 0.5); }
   #crit-banner.show { display: block; animation: bannerPulse 1s infinite; }
   @keyframes bannerPulse { 0%, 100% { box-shadow: 0 4px 20px rgba(239, 83, 80, 0.5); } 50% { box-shadow: 0 4px 40px rgba(239, 83, 80, 0.9); } }
-  /* Replay scrubber */
   #scrubber { position: fixed; bottom: 0; left: 0; right: 380px; background: rgba(13, 18, 32, 0.96); border-top: 1px solid #1f2940; padding: 10px 20px; display: flex; align-items: center; gap: 16px; z-index: 1500; }
   #scrubber button { background: #1f2940; color: #d8e3f0; border: 1px solid #2a3656; padding: 6px 14px; font-family: inherit; font-size: 11px; letter-spacing: 1.5px; cursor: pointer; border-radius: 3px; text-transform: uppercase; }
   #scrubber button:hover { background: #2a3656; }
@@ -164,17 +157,15 @@
 </div>
 
 <script>
-  // ---------- Map setup ----------
   const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([20, 0], 2);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
     subdomains: 'abcd', maxZoom: 19
   }).addTo(map);
   L.control.zoom({ position: 'topright' }).addTo(map);
 
-  // Markers per vehicle id
-  const markers = {};         // id -> Leaflet marker
-  const tracks = {};          // id -> { polyline, latlngs[] }
-  const TRACK_LEN = 60;       // keep last N positions for trail
+  const markers = {};
+  const tracks = {};
+  const TRACK_LEN = 60;
 
   function colorForVehicle(type, status) {
     if (type === 'satellite') return '#4fc3f7';
@@ -205,7 +196,6 @@
       markers[vehicle_id].setStyle({ color, fillColor: color });
     }
 
-    // Update trail
     const trail = tracks[vehicle_id];
     trail.latlngs.push([lat, lon]);
     if (trail.latlngs.length > TRACK_LEN) trail.latlngs.shift();
@@ -213,7 +203,6 @@
     trail.polyline.setStyle({ color });
   }
 
-  // ---------- Rocket gauges ----------
   function updateRocket(unified) {
     const raw = unified.raw || {};
     document.getElementById('rocket-stage').textContent = 'STAGE: ' + (raw.stage || '--').toUpperCase().replace(/_/g, ' ');
@@ -231,12 +220,13 @@
     engBar.className = 'bar-fill' + (eng < 70 ? ' warn' : '');
   }
 
-  // ---------- Drone status panel ----------
   const drones = {};
+  
   function updateDrone(unified) {
     drones[unified.vehicle_id] = unified;
     renderDrones();
   }
+
   function renderDrones() {
     const container = document.getElementById('drone-status');
     const ids = Object.keys(drones).sort();
@@ -253,9 +243,9 @@
     }).join('');
   }
 
-  // ---------- Alerts ----------
   let activeCritical = false;
   let critTimer = null;
+
   function showAlert(alert) {
     const feed = document.getElementById('alert-feed');
     const t = new Date(alert.timestamp * 1000);
@@ -278,8 +268,8 @@
     }
   }
 
-  // ---------- Stats counters ----------
   const startTime = Date.now();
+
   function updateUptime() {
     const s = Math.floor((Date.now() - startTime) / 1000);
     const hh = String(Math.floor(s / 3600)).padStart(2, '0');
@@ -287,6 +277,7 @@
     const ss = String(s % 60).padStart(2, '0');
     document.getElementById('stat-uptime').textContent = `${hh}:${mm}:${ss}`;
   }
+  
   setInterval(updateUptime, 1000);
 
   async function refreshStats() {
@@ -297,6 +288,7 @@
       document.getElementById('stat-alerts').textContent = stats.total_alerts.toLocaleString();
     } catch (e) {}
   }
+
   setInterval(refreshStats, 2000);
   refreshStats();
 
@@ -306,40 +298,9 @@
     document.getElementById('stat-vehicles').textContent = vehicleSet.size;
   }
 
-  // ---------- Initial load + SSE connections ----------
-  async function init() {
-    // Initial alert history
-    try {
-      const res = await fetch('/api/alerts/recent?limit=30');
-      const data = await res.json();
-      data.alerts.reverse().forEach(showAlert);
-    } catch (e) { console.error(e); }
-
-    // Telemetry stream
-    const telemEs = new EventSource('/api/stream/telemetry');
-    telemEs.onmessage = (e) => {
-      try {
-        const unified = JSON.parse(e.data);
-        trackVehicle(unified.vehicle_id);
-        if (unified.vehicle_type === 'rocket') updateRocket(unified);
-        else if (unified.vehicle_type === 'drone') { updateDrone(unified); upsertMarker(unified); }
-        else if (unified.vehicle_type === 'satellite') upsertMarker(unified);
-      } catch (err) { /* ignore */ }
-    };
-    telemEs.onerror = () => console.log('telemetry stream reconnecting...');
-
-    // Alerts stream
-    const alertEs = new EventSource('/api/stream/alerts');
-    alertEs.onmessage = (e) => {
-      try { showAlert(JSON.parse(e.data)); } catch (err) {}
-    };
-    alertEs.onerror = () => console.log('alerts stream reconnecting...');
-  }
-
-  // ---------- Replay scrubber ----------
-  let mode = 'live';         // 'live' | 'paused' | 'replay'
+  let mode = 'live';
   let bounds = { start: null, end: null };
-  let replayPos = 1.0;       // 0..1 along the timeline
+  let replayPos = 1.0;
   let replayInterval = null;
   let telemEs = null;
   let alertEs = null;
@@ -396,7 +357,6 @@
   }
 
   function clearWorld() {
-    // Wipe all markers/trails so replay starts visually clean
     Object.values(markers).forEach(m => map.removeLayer(m));
     Object.values(tracks).forEach(t => map.removeLayer(t.polyline));
     Object.keys(markers).forEach(k => delete markers[k]);
@@ -411,80 +371,106 @@
     if (!bounds.start || !bounds.end) return;
     replayPos = Math.max(0, Math.min(1, pos));
     const targetTs = bounds.start + (bounds.end - bounds.start) * replayPos;
-    // Fetch a wider 15-second window so every vehicle gets at least one sample
     const windowStart = Math.max(bounds.start, targetTs - 15);
-    const res = await fetch(`/api/mission/range?start=${windowStart}&end=${targetTs}&limit=3000`);
-    const data = await res.json();
+    
+    try {
+      const res = await fetch(`/api/mission/range?start=${windowStart}&end=${targetTs}&limit=3000`);
+      const data = await res.json();
 
-    // Find the latest sample per vehicle in the window (don't redraw every intermediate position)
-    const latest = {};
-    for (const u of (data.entries || [])) {
-      const prev = latest[u.vehicle_id];
-      if (!prev || u.timestamp > prev.timestamp) latest[u.vehicle_id] = u;
-    }
-    const seen = new Set(Object.keys(latest));
-
-    // Apply only the latest per vehicle — no clear, no flicker
-    for (const u of Object.values(latest)) {
-      if (u.vehicle_type === 'rocket') updateRocket(u);
-      else if (u.vehicle_type === 'drone') { updateDrone(u); upsertMarker(u); }
-      else if (u.vehicle_type === 'satellite') upsertMarker(u);
-    }
-
-    // Remove markers for vehicles that have NO data in this window (e.g. drones not yet deployed)
-    Object.keys(markers).forEach(id => {
-      if (!seen.has(id)) {
-        map.removeLayer(markers[id]);
-        if (tracks[id]) map.removeLayer(tracks[id].polyline);
-        delete markers[id];
-        delete tracks[id];
+      if (data.error) {
+        console.warn("Backend overwhelmed, skipping frame.");
+        return;
       }
-    });
 
-    // Update UI
-    const pct = (replayPos * 100).toFixed(1) + '%';
-    document.getElementById('scrubber-fill').style.width = pct;
-    document.getElementById('scrubber-handle').style.right = (100 - replayPos * 100) + '%';
-    const t = new Date(targetTs * 1000);
-    document.getElementById('scrubber-time').textContent = t.toLocaleTimeString();
+      const latest = {};
+      for (const u of (data.entries || [])) {
+        const prev = latest[u.vehicle_id];
+        if (!prev || u.timestamp > prev.timestamp) latest[u.vehicle_id] = u;
+      }
+      const seen = new Set(Object.keys(latest));
+
+      for (const u of Object.values(latest)) {
+        if (u.vehicle_type === 'rocket') updateRocket(u);
+        else if (u.vehicle_type === 'drone') { updateDrone(u); upsertMarker(u); }
+        else if (u.vehicle_type === 'satellite') upsertMarker(u);
+      }
+
+      Object.keys(markers).forEach(id => {
+        if (!seen.has(id)) {
+          map.removeLayer(markers[id]);
+          if (tracks[id]) map.removeLayer(tracks[id].polyline);
+          delete markers[id];
+          delete tracks[id];
+        }
+      });
+
+      const pct = (replayPos * 100).toFixed(1) + '%';
+      document.getElementById('scrubber-fill').style.width = pct;
+      document.getElementById('scrubber-handle').style.right = (100 - replayPos * 100) + '%';
+      const t = new Date(targetTs * 1000);
+      document.getElementById('scrubber-time').textContent = t.toLocaleTimeString();
+    } catch (e) {
+      console.warn("Fetch error", e);
+    }
   }
 
-  // Drag handling
   const bar = document.getElementById('scrubber-bar');
   let dragging = false;
+  let dragTimeout = null;
+
   function posFromEvent(e) {
     const rect = bar.getBoundingClientRect();
     const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
     return Math.max(0, Math.min(1, x / rect.width));
   }
+
   bar.addEventListener('mousedown', (e) => {
     dragging = true;
     if (mode === 'live') setMode('replay');
     else if (mode !== 'replay') setMode('replay');
     jumpToReplayPos(posFromEvent(e));
   });
+
   window.addEventListener('mousemove', (e) => {
     if (!dragging) return;
-    jumpToReplayPos(posFromEvent(e));
+    
+    const p = posFromEvent(e);
+    const pct = (p * 100).toFixed(1) + '%';
+    document.getElementById('scrubber-fill').style.width = pct;
+    document.getElementById('scrubber-handle').style.right = (100 - p * 100) + '%';
+
+    if (!dragTimeout) {
+      dragTimeout = setTimeout(() => {
+        jumpToReplayPos(posFromEvent(e));
+        dragTimeout = null;
+      }, 100);
+    }
   });
-  window.addEventListener('mouseup', () => { dragging = false; });
+
+  window.addEventListener('mouseup', (e) => { 
+    if (dragging) {
+      dragging = false; 
+      if (dragTimeout) { clearTimeout(dragTimeout); dragTimeout = null; }
+      jumpToReplayPos(posFromEvent(e));
+    }
+  });
 
   document.getElementById('btn-live').addEventListener('click', () => {
     clearWorld();
     setMode('live');
   });
+  
   document.getElementById('btn-pause').addEventListener('click', () => {
     setMode(mode === 'paused' ? 'live' : 'paused');
     if (mode === 'live') clearWorld();
   });
 
-  // Live timeline keeps advancing while in live mode
   setInterval(() => {
     if (mode === 'live') refreshBounds();
   }, 5000);
+  
   refreshBounds();
 
-  // ---------- Initial load ----------
   async function init() {
     try {
       const res = await fetch('/api/alerts/recent?limit=30');
