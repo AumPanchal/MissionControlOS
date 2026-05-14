@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Mission Control OS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0a0e1a; color: #d8e3f0; font-family: 'SF Mono', Menlo, Consolas, monospace; overflow: hidden; }
+
+  #app { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: 70px 1fr; height: 100vh; gap: 1px; background: #1a2030; }
+
+  header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #0d1220; border-bottom: 1px solid #1f2940; }
+  header h1 { font-size: 16px; letter-spacing: 3px; color: #4fc3f7; font-weight: 600; }
+  header h1 .blink { display: inline-block; width: 8px; height: 8px; background: #4fc3f7; border-radius: 50%; margin-right: 10px; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  #stats { display: flex; gap: 24px; font-size: 11px; color: #8a9bb4; }
+  #stats span { color: #4fc3f7; font-weight: 600; }
+
+  main { display: grid; grid-template-rows: 200px 1fr; background: #0a0e1a; }
+  #rocket-panel { padding: 16px 20px; border-bottom: 1px solid #1f2940; background: #0d1220; }
+  #map-container { position: relative; background: #0a0e1a; }
+  #map { width: 100%; height: 100%; background: #0a0e1a; }
+
+  aside { background: #0d1220; display: flex; flex-direction: column; overflow: hidden; }
+
+  .section-title { font-size: 10px; letter-spacing: 2px; color: #6b7d99; padding: 14px 20px 8px; border-bottom: 1px solid #1f2940; text-transform: uppercase; }
+
+  /* Rocket gauges */
+  #rocket-stage { font-size: 18px; color: #4fc3f7; letter-spacing: 2px; margin-bottom: 14px; text-transform: uppercase; }
+  .gauges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .gauge { background: #131a2d; border: 1px solid #1f2940; border-radius: 4px; padding: 12px 14px; }
+  .gauge-label { font-size: 10px; color: #6b7d99; letter-spacing: 1.5px; margin-bottom: 6px; text-transform: uppercase; }
+  .gauge-value { font-size: 22px; color: #d8e3f0; font-weight: 600; }
+  .gauge-unit { font-size: 11px; color: #6b7d99; margin-left: 4px; }
+  .bar-bg { height: 6px; background: #1f2940; border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #4fc3f7, #29b6f6); transition: width 0.5s; }
+  .bar-fill.fuel { background: linear-gradient(90deg, #ffa726, #ff7043); }
+  .bar-fill.warn { background: linear-gradient(90deg, #ef5350, #c62828); }
+
+  /* Map legend */
+  .legend { position: absolute; bottom: 16px; left: 16px; background: rgba(13, 18, 32, 0.92); border: 1px solid #1f2940; border-radius: 4px; padding: 10px 14px; font-size: 11px; z-index: 1000; }
+  .legend div { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: #d8e3f0; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  /* Drone status */
+  #drone-status { padding: 12px 20px; max-height: 200px; overflow-y: auto; }
+  .drone-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 6px 0; font-size: 12px; align-items: center; border-bottom: 1px solid #131a2d; }
+  .drone-row .id { color: #4fc3f7; font-weight: 600; }
+  .drone-row .battery { color: #d8e3f0; }
+  .drone-row .status { font-size: 10px; padding: 2px 8px; border-radius: 3px; text-transform: uppercase; letter-spacing: 1px; }
+  .status.active { background: #1b3a2e; color: #66bb6a; }
+  .status.returning { background: #3a2e1b; color: #ffa726; }
+  .status.landed { background: #2a2a3a; color: #8a9bb4; }
+  .status.mission_complete { background: #1b2c3a; color: #4fc3f7; }
+
+  /* Alert feed */
+  #alert-feed { flex: 1; overflow-y: auto; padding: 4px 0; }
+  .alert { padding: 10px 20px; border-bottom: 1px solid #131a2d; font-size: 12px; animation: slideIn 0.3s ease-out; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+  .alert-time { font-size: 10px; color: #6b7d99; }
+  .alert-vehicle { color: #d8e3f0; font-weight: 600; margin: 2px 0; }
+  .alert-msg { color: #8a9bb4; font-size: 11px; }
+  .alert.INFO { border-left: 3px solid #4fc3f7; }
+  .alert.WARNING { border-left: 3px solid #ffa726; background: rgba(255, 167, 38, 0.05); }
+  .alert.CRITICAL { border-left: 3px solid #ef5350; background: rgba(239, 83, 80, 0.08); animation: flash 1s ease-out, slideIn 0.3s ease-out; }
+  @keyframes flash { 0% { background: rgba(239, 83, 80, 0.4); } 100% { background: rgba(239, 83, 80, 0.08); } }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: #0a0e1a; }
+  ::-webkit-scrollbar-thumb { background: #1f2940; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #2a3656; }
+
+  /* Status banner when CRITICAL active */
+  #crit-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: #ef5350; color: white; padding: 10px 24px; border-radius: 4px; font-weight: 600; letter-spacing: 2px; font-size: 12px; z-index: 2000; display: none; box-shadow: 0 4px 20px rgba(239, 83, 80, 0.5); }
+  #crit-banner.show { display: block; animation: bannerPulse 1s infinite; }
+  @keyframes bannerPulse { 0%, 100% { box-shadow: 0 4px 20px rgba(239, 83, 80, 0.5); } 50% { box-shadow: 0 4px 40px rgba(239, 83, 80, 0.9); } }
+  /* Replay scrubber */
+  #scrubber { position: fixed; bottom: 0; left: 0; right: 380px; background: rgba(13, 18, 32, 0.96); border-top: 1px solid #1f2940; padding: 10px 20px; display: flex; align-items: center; gap: 16px; z-index: 1500; }
+  #scrubber button { background: #1f2940; color: #d8e3f0; border: 1px solid #2a3656; padding: 6px 14px; font-family: inherit; font-size: 11px; letter-spacing: 1.5px; cursor: pointer; border-radius: 3px; text-transform: uppercase; }
+  #scrubber button:hover { background: #2a3656; }
+  #scrubber button.active { background: #4fc3f7; color: #0a0e1a; border-color: #4fc3f7; }
+  #scrubber-bar { flex: 1; height: 6px; background: #1f2940; border-radius: 3px; position: relative; cursor: pointer; }
+  #scrubber-fill { height: 100%; background: linear-gradient(90deg, #4fc3f7, #29b6f6); border-radius: 3px; width: 100%; pointer-events: none; }
+  #scrubber-handle { position: absolute; top: -5px; width: 16px; height: 16px; background: #4fc3f7; border-radius: 50%; transform: translateX(-50%); cursor: grab; box-shadow: 0 0 12px rgba(79, 195, 247, 0.6); right: 0; }
+  #scrubber-handle:active { cursor: grabbing; }
+  #scrubber-time { font-size: 11px; color: #8a9bb4; min-width: 90px; }
+  #scrubber-mode { font-size: 11px; letter-spacing: 2px; color: #4fc3f7; min-width: 60px; font-weight: 600; }
+  body.replay-mode #scrubber-fill { background: linear-gradient(90deg, #ffa726, #ff7043); }
+  body.replay-mode #scrubber-handle { background: #ffa726; box-shadow: 0 0 12px rgba(255, 167, 38, 0.6); }
+  body.replay-mode #scrubber-mode { color: #ffa726; }
+</style>
+</head>
+<body>
+
+<div id="crit-banner">⚠ CRITICAL ALERT ACTIVE ⚠</div>
+
+<div id="app">
+  <header>
+    <h1><span class="blink"></span>MISSION CONTROL OS</h1>
+    <div id="stats">
+      <div>VEHICLES: <span id="stat-vehicles">--</span></div>
+      <div>STREAM: <span id="stat-msgs">--</span></div>
+      <div>ALERTS: <span id="stat-alerts">--</span></div>
+      <div>UPTIME: <span id="stat-uptime">00:00:00</span></div>
+    </div>
+  </header>
+
+  <main>
+    <div id="rocket-panel">
+      <div id="rocket-stage">STAGE: PRE-LAUNCH</div>
+      <div class="gauges">
+        <div class="gauge">
+          <div class="gauge-label">Altitude</div>
+          <div class="gauge-value"><span id="g-alt">0</span><span class="gauge-unit">km</span></div>
+        </div>
+        <div class="gauge">
+          <div class="gauge-label">Velocity</div>
+          <div class="gauge-value"><span id="g-vel">0</span><span class="gauge-unit">m/s</span></div>
+        </div>
+        <div class="gauge">
+          <div class="gauge-label">Fuel</div>
+          <div class="gauge-value"><span id="g-fuel">100</span><span class="gauge-unit">%</span></div>
+          <div class="bar-bg"><div class="bar-fill fuel" id="bar-fuel" style="width: 100%"></div></div>
+        </div>
+        <div class="gauge">
+          <div class="gauge-label">Engine</div>
+          <div class="gauge-value"><span id="g-eng">100</span><span class="gauge-unit">%</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="bar-eng" style="width: 100%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="map-container">
+      <div id="map"></div>
+      <div class="legend">
+        <div><span class="legend-dot" style="background:#4fc3f7"></span>Satellites</div>
+        <div><span class="legend-dot" style="background:#66bb6a"></span>Drones (active)</div>
+        <div><span class="legend-dot" style="background:#ffa726"></span>Drones (returning)</div>
+        <div><span class="legend-dot" style="background:#8a9bb4"></span>Drones (landed)</div>
+      </div>
+    </div>
+  </main>
+
+  <aside>
+    <div class="section-title">Drone Swarm</div>
+    <div id="drone-status"></div>
+    <div class="section-title">Alert Feed</div>
+    <div id="alert-feed"></div>
+  </aside>
+</div>
+
+<div id="scrubber">
+  <span id="scrubber-mode">LIVE</span>
+  <button id="btn-live" class="active">Live</button>
+  <button id="btn-pause">Pause</button>
+  <div id="scrubber-bar">
+    <div id="scrubber-fill"></div>
+    <div id="scrubber-handle"></div>
+  </div>
+  <span id="scrubber-time">--:--:--</span>
+</div>
+
+<script>
+  // ---------- Map setup ----------
+  const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([20, 0], 2);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+  L.control.zoom({ position: 'topright' }).addTo(map);
+
+  // Markers per vehicle id
+  const markers = {};         // id -> Leaflet marker
+  const tracks = {};          // id -> { polyline, latlngs[] }
+  const TRACK_LEN = 60;       // keep last N positions for trail
+
+  function colorForVehicle(type, status) {
+    if (type === 'satellite') return '#4fc3f7';
+    if (type === 'drone') {
+      if (status === 'active') return '#66bb6a';
+      if (status === 'returning') return '#ffa726';
+      return '#8a9bb4';
+    }
+    return '#ef5350';
+  }
+
+  function upsertMarker(unified) {
+    const { vehicle_id, vehicle_type, status, lat, lon } = unified;
+    if (lat === null || lon === null) return;
+
+    const color = colorForVehicle(vehicle_type, status);
+    const radius = vehicle_type === 'satellite' ? 6 : 5;
+
+    if (!markers[vehicle_id]) {
+      markers[vehicle_id] = L.circleMarker([lat, lon], {
+        radius, color, fillColor: color, fillOpacity: 0.9, weight: 2
+      }).addTo(map).bindTooltip(vehicle_id, { permanent: false, direction: 'top' });
+      tracks[vehicle_id] = { latlngs: [], polyline: L.polyline([], {
+        color, weight: 1.5, opacity: 0.5
+      }).addTo(map) };
+    } else {
+      markers[vehicle_id].setLatLng([lat, lon]);
+      markers[vehicle_id].setStyle({ color, fillColor: color });
+    }
+
+    // Update trail
+    const trail = tracks[vehicle_id];
+    trail.latlngs.push([lat, lon]);
+    if (trail.latlngs.length > TRACK_LEN) trail.latlngs.shift();
+    trail.polyline.setLatLngs(trail.latlngs);
+    trail.polyline.setStyle({ color });
+  }
+
+  // ---------- Rocket gauges ----------
+  function updateRocket(unified) {
+    const raw = unified.raw || {};
+    document.getElementById('rocket-stage').textContent = 'STAGE: ' + (raw.stage || '--').toUpperCase().replace(/_/g, ' ');
+    document.getElementById('g-alt').textContent = (raw.altitude_km || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+    document.getElementById('g-vel').textContent = (raw.velocity_ms || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+    const fuel = raw.fuel_pct ?? 0;
+    const eng = raw.engine_health ?? 100;
+    document.getElementById('g-fuel').textContent = fuel.toFixed(1);
+    document.getElementById('g-eng').textContent = eng.toFixed(1);
+    const fuelBar = document.getElementById('bar-fuel');
+    fuelBar.style.width = fuel + '%';
+    fuelBar.className = 'bar-fill ' + (fuel < 20 ? 'warn' : 'fuel');
+    const engBar = document.getElementById('bar-eng');
+    engBar.style.width = eng + '%';
+    engBar.className = 'bar-fill' + (eng < 70 ? ' warn' : '');
+  }
+
+  // ---------- Drone status panel ----------
+  const drones = {};
+  function updateDrone(unified) {
+    drones[unified.vehicle_id] = unified;
+    renderDrones();
+  }
+  function renderDrones() {
+    const container = document.getElementById('drone-status');
+    const ids = Object.keys(drones).sort();
+    container.innerHTML = ids.map(id => {
+      const d = drones[id];
+      const battery = (d.raw?.battery_pct ?? 0).toFixed(0);
+      const status = d.raw?.status || 'unknown';
+      return `
+        <div class="drone-row">
+          <span class="id">${id}</span>
+          <span class="battery">${battery}%</span>
+          <span class="status ${status}">${status}</span>
+        </div>`;
+    }).join('');
+  }
+
+  // ---------- Alerts ----------
+  let activeCritical = false;
+  let critTimer = null;
+  function showAlert(alert) {
+    const feed = document.getElementById('alert-feed');
+    const t = new Date(alert.timestamp * 1000);
+    const tStr = t.toLocaleTimeString();
+    const div = document.createElement('div');
+    div.className = 'alert ' + alert.severity;
+    div.innerHTML = `
+      <div class="alert-time">${tStr} · ${alert.severity}</div>
+      <div class="alert-vehicle">${alert.vehicle_id} · ${alert.code}</div>
+      <div class="alert-msg">${alert.message}</div>`;
+    feed.insertBefore(div, feed.firstChild);
+    while (feed.children.length > 100) feed.removeChild(feed.lastChild);
+
+    if (alert.severity === 'CRITICAL') {
+      document.getElementById('crit-banner').classList.add('show');
+      clearTimeout(critTimer);
+      critTimer = setTimeout(() => {
+        document.getElementById('crit-banner').classList.remove('show');
+      }, 10000);
+    }
+  }
+
+  // ---------- Stats counters ----------
+  const startTime = Date.now();
+  function updateUptime() {
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    document.getElementById('stat-uptime').textContent = `${hh}:${mm}:${ss}`;
+  }
+  setInterval(updateUptime, 1000);
+
+  async function refreshStats() {
+    try {
+      const res = await fetch('/api/mission/stats');
+      const stats = await res.json();
+      document.getElementById('stat-msgs').textContent = stats.unified_messages.toLocaleString();
+      document.getElementById('stat-alerts').textContent = stats.total_alerts.toLocaleString();
+    } catch (e) {}
+  }
+  setInterval(refreshStats, 2000);
+  refreshStats();
+
+  let vehicleSet = new Set();
+  function trackVehicle(id) {
+    vehicleSet.add(id);
+    document.getElementById('stat-vehicles').textContent = vehicleSet.size;
+  }
+
+  // ---------- Initial load + SSE connections ----------
+  async function init() {
+    // Initial alert history
+    try {
+      const res = await fetch('/api/alerts/recent?limit=30');
+      const data = await res.json();
+      data.alerts.reverse().forEach(showAlert);
+    } catch (e) { console.error(e); }
+
+    // Telemetry stream
+    const telemEs = new EventSource('/api/stream/telemetry');
+    telemEs.onmessage = (e) => {
+      try {
+        const unified = JSON.parse(e.data);
+        trackVehicle(unified.vehicle_id);
+        if (unified.vehicle_type === 'rocket') updateRocket(unified);
+        else if (unified.vehicle_type === 'drone') { updateDrone(unified); upsertMarker(unified); }
+        else if (unified.vehicle_type === 'satellite') upsertMarker(unified);
+      } catch (err) { /* ignore */ }
+    };
+    telemEs.onerror = () => console.log('telemetry stream reconnecting...');
+
+    // Alerts stream
+    const alertEs = new EventSource('/api/stream/alerts');
+    alertEs.onmessage = (e) => {
+      try { showAlert(JSON.parse(e.data)); } catch (err) {}
+    };
+    alertEs.onerror = () => console.log('alerts stream reconnecting...');
+  }
+
+  // ---------- Replay scrubber ----------
+  let mode = 'live';         // 'live' | 'paused' | 'replay'
+  let bounds = { start: null, end: null };
+  let replayPos = 1.0;       // 0..1 along the timeline
+  let replayInterval = null;
+  let telemEs = null;
+  let alertEs = null;
+
+  async function refreshBounds() {
+    try {
+      const res = await fetch('/api/mission/bounds');
+      bounds = await res.json();
+    } catch (e) {}
+  }
+
+  function setMode(newMode) {
+    mode = newMode;
+    document.getElementById('scrubber-mode').textContent = newMode.toUpperCase();
+    document.body.classList.toggle('replay-mode', newMode === 'replay');
+    document.getElementById('btn-live').classList.toggle('active', newMode === 'live');
+    document.getElementById('btn-pause').classList.toggle('active', newMode === 'paused');
+    if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
+
+    if (newMode === 'live') {
+      replayPos = 1.0;
+      document.getElementById('scrubber-handle').style.right = '0';
+      document.getElementById('scrubber-fill').style.width = '100%';
+      connectStreams();
+    } else {
+      disconnectStreams();
+    }
+  }
+
+  function connectStreams() {
+    if (telemEs) telemEs.close();
+    if (alertEs) alertEs.close();
+    telemEs = new EventSource('/api/stream/telemetry');
+    telemEs.onmessage = (e) => {
+      if (mode !== 'live') return;
+      try {
+        const unified = JSON.parse(e.data);
+        trackVehicle(unified.vehicle_id);
+        if (unified.vehicle_type === 'rocket') updateRocket(unified);
+        else if (unified.vehicle_type === 'drone') { updateDrone(unified); upsertMarker(unified); }
+        else if (unified.vehicle_type === 'satellite') upsertMarker(unified);
+      } catch (err) {}
+    };
+    alertEs = new EventSource('/api/stream/alerts');
+    alertEs.onmessage = (e) => {
+      if (mode !== 'live') return;
+      try { showAlert(JSON.parse(e.data)); } catch (err) {}
+    };
+  }
+
+  function disconnectStreams() {
+    if (telemEs) { telemEs.close(); telemEs = null; }
+    if (alertEs) { alertEs.close(); alertEs = null; }
+  }
+
+  function clearWorld() {
+    // Wipe all markers/trails so replay starts visually clean
+    Object.values(markers).forEach(m => map.removeLayer(m));
+    Object.values(tracks).forEach(t => map.removeLayer(t.polyline));
+    Object.keys(markers).forEach(k => delete markers[k]);
+    Object.keys(tracks).forEach(k => delete tracks[k]);
+    Object.keys(drones).forEach(k => delete drones[k]);
+    renderDrones();
+    document.getElementById('alert-feed').innerHTML = '';
+  }
+
+  async function jumpToReplayPos(pos) {
+    if (!bounds.start || !bounds.end) await refreshBounds();
+    if (!bounds.start || !bounds.end) return;
+    replayPos = Math.max(0, Math.min(1, pos));
+    const targetTs = bounds.start + (bounds.end - bounds.start) * replayPos;
+    // Fetch a wider 15-second window so every vehicle gets at least one sample
+    const windowStart = Math.max(bounds.start, targetTs - 15);
+    const res = await fetch(`/api/mission/range?start=${windowStart}&end=${targetTs}&limit=3000`);
+    const data = await res.json();
+
+    // Find the latest sample per vehicle in the window (don't redraw every intermediate position)
+    const latest = {};
+    for (const u of (data.entries || [])) {
+      const prev = latest[u.vehicle_id];
+      if (!prev || u.timestamp > prev.timestamp) latest[u.vehicle_id] = u;
+    }
+    const seen = new Set(Object.keys(latest));
+
+    // Apply only the latest per vehicle — no clear, no flicker
+    for (const u of Object.values(latest)) {
+      if (u.vehicle_type === 'rocket') updateRocket(u);
+      else if (u.vehicle_type === 'drone') { updateDrone(u); upsertMarker(u); }
+      else if (u.vehicle_type === 'satellite') upsertMarker(u);
+    }
+
+    // Remove markers for vehicles that have NO data in this window (e.g. drones not yet deployed)
+    Object.keys(markers).forEach(id => {
+      if (!seen.has(id)) {
+        map.removeLayer(markers[id]);
+        if (tracks[id]) map.removeLayer(tracks[id].polyline);
+        delete markers[id];
+        delete tracks[id];
+      }
+    });
+
+    // Update UI
+    const pct = (replayPos * 100).toFixed(1) + '%';
+    document.getElementById('scrubber-fill').style.width = pct;
+    document.getElementById('scrubber-handle').style.right = (100 - replayPos * 100) + '%';
+    const t = new Date(targetTs * 1000);
+    document.getElementById('scrubber-time').textContent = t.toLocaleTimeString();
+  }
+
+  // Drag handling
+  const bar = document.getElementById('scrubber-bar');
+  let dragging = false;
+  function posFromEvent(e) {
+    const rect = bar.getBoundingClientRect();
+    const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    return Math.max(0, Math.min(1, x / rect.width));
+  }
+  bar.addEventListener('mousedown', (e) => {
+    dragging = true;
+    if (mode === 'live') setMode('replay');
+    else if (mode !== 'replay') setMode('replay');
+    jumpToReplayPos(posFromEvent(e));
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    jumpToReplayPos(posFromEvent(e));
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  document.getElementById('btn-live').addEventListener('click', () => {
+    clearWorld();
+    setMode('live');
+  });
+  document.getElementById('btn-pause').addEventListener('click', () => {
+    setMode(mode === 'paused' ? 'live' : 'paused');
+    if (mode === 'live') clearWorld();
+  });
+
+  // Live timeline keeps advancing while in live mode
+  setInterval(() => {
+    if (mode === 'live') refreshBounds();
+  }, 5000);
+  refreshBounds();
+
+  // ---------- Initial load ----------
+  async function init() {
+    try {
+      const res = await fetch('/api/alerts/recent?limit=30');
+      const data = await res.json();
+      data.alerts.reverse().forEach(showAlert);
+    } catch (e) { console.error(e); }
+    connectStreams();
+  }
+
+  init();
+</script>
+</body>
+</html>
